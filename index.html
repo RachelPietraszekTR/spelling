@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spelling Converter</title>
+<meta name="description" content="Type a word in Canadian, British or American spelling and see the other two.">
+<style>
+  :root {
+    --bg: #faf7f2;
+    --panel: #ffffff;
+    --ink: #1f1d1a;
+    --muted: #6b655c;
+    --line: #ddd5c8;
+    --accent: #b3261e;
+    --accent-soft: #f6e3e1;
+    --out: #eef4ee;
+    --out-line: #9bb89b;
+    --guess: #fff6dc;
+    --guess-line: #d3a73a;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17150f;
+      --panel: #211e17;
+      --ink: #f1ece2;
+      --muted: #a79f90;
+      --line: #3a352a;
+      --accent: #ef7b72;
+      --accent-soft: #3a2220;
+      --out: #1d2a1f;
+      --out-line: #5a7d5c;
+      --guess: #332b12;
+      --guess-line: #a88525;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 24px; }
+  h1, h2 { font-family: "Iowan Old Style", Georgia, "Times New Roman", serif; font-weight: 700; line-height: 1.2; }
+  h1 { font-size: 2rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 8px; }
+  .sub { margin: 0 0 24px; color: var(--muted); }
+
+  .tool { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 640px) { .boxes { grid-template-columns: 1fr; } }
+  .field label { display: block; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field input {
+    width: 100%; font: inherit; font-size: 1.15rem; padding: 10px 12px;
+    background: var(--bg); color: var(--ink);
+    border: 2px solid var(--line); border-radius: 8px; outline: none;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field.is-input input { border-color: var(--accent); background: var(--panel); }
+  .field.is-output input { background: var(--out); border-color: var(--out-line); }
+  .field.is-guess input { background: var(--guess); border: 2px dashed var(--guess-line); }
+  .also { min-height: 1.4em; margin-top: 4px; font-size: .85rem; color: var(--muted); }
+
+  .status { margin-top: 16px; min-height: 1.5em; }
+  .status p { margin: 0 0 6px; }
+  .status .note { color: var(--ink); }
+  .status .note b { color: var(--accent); }
+  .status .guess { background: var(--guess); border-left: 4px solid var(--guess-line); padding: 8px 12px; border-radius: 4px; }
+  .status .hint { color: var(--muted); }
+  .actions { margin-top: 8px; }
+  button.clear {
+    font: inherit; font-size: .9rem; padding: 6px 14px; cursor: pointer;
+    background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 999px;
+  }
+  button.clear:hover { border-color: var(--accent); color: var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: .95rem; }
+  caption { text-align: left; color: var(--muted); padding-bottom: 8px; font-size: .9rem; caption-side: top; }
+  th, td { text-align: left; padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+  tr:last-child td { border-bottom: 0; }
+  td.pat { font-weight: 600; white-space: nowrap; }
+  td .cmt { display: block; font-weight: 400; font-size: .8rem; color: var(--muted); white-space: normal; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font: inherit; font-size: .85rem; padding: 2px 10px; cursor: pointer;
+    background: var(--accent-soft); color: var(--accent);
+    border: 1px solid transparent; border-radius: 999px;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .tablewrap { overflow-x: auto; }
+  .tablewrap table { min-width: 640px; }
+
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Spelling Converter</h1>
+    <p class="sub">Type a word in any box. The other two fill in with the Canadian, British and American spellings.</p>
+  </header>
+
+  <section class="tool" aria-label="Spelling converter">
+    <div class="boxes">
+      <div class="field" data-jur="ca">
+        <label for="in-ca">Canadian</label>
+        <input id="in-ca" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" list="dl-ca" placeholder="e.g. colour">
+        <div class="also" id="also-ca"></div>
+      </div>
+      <div class="field" data-jur="uk">
+        <label for="in-uk">British</label>
+        <input id="in-uk" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" list="dl-uk" placeholder="e.g. colour">
+        <div class="also" id="also-uk"></div>
+      </div>
+      <div class="field" data-jur="us">
+        <label for="in-us">American</label>
+        <input id="in-us" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" list="dl-us" placeholder="e.g. color">
+        <div class="also" id="also-us"></div>
+      </div>
+    </div>
+    <datalist id="dl-ca"></datalist>
+    <datalist id="dl-uk"></datalist>
+    <datalist id="dl-us"></datalist>
+
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <div class="actions"><button type="button" class="clear" id="clear">Clear</button></div>
+  </section>
+
+  <section aria-labelledby="common-h">
+    <h2 id="common-h">Common variances</h2>
+    <div class="tablewrap">
+      <table>
+        <caption>Click an example to look it up. Canada mixes the two systems: mostly British for -our, -re and -ce nouns, mostly American for -ize and -yze.</caption>
+        <thead>
+          <tr><th>Pattern</th><th>Canadian</th><th>British</th><th>American</th><th>Try</th></tr>
+        </thead>
+        <tbody id="common-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p>Word list: <a href="http://www.lukemastin.com/testing/spelling/cgi-bin/database.cgi?database=spelling" rel="noopener">Canadian, British and American Spelling</a> by Luke Mastin, used as the curated list of <span id="count">0</span> entries. Words that aren't on it get a pattern-based guess, clearly marked as one. This is an unofficial tool and isn't affiliated with that site.</p>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Data (generated from Luke Mastin's database) ---------- */
+  var DATA = [{"n":"","ca":{"p":["abridgement"],"v":["abridgment"]},"uk":{"p":["abridgement"],"v":[]},"us":{"p":["abridgment"],"v":[]}},{"n":"","ca":{"p":["acknowledgement"],"v":["acknowledgment"]},"uk":{"p":["acknowledgement"],"v":[]},"us":{"p":["acknowledgment"],"v":["acknowledgement"]}},{"n":"","ca":{"p":["advertise"],"v":[]},"uk":{"p":["advertise"],"v":[]},"us":{"p":["advertise"],"v":["advertize"]}},{"n":"","ca":{"p":["aegis"],"v":["egis"]},"uk":{"p":["aegis"],"v":[]},"us":{"p":["egis"],"v":[]}},{"n":"","ca":{"p":["aeon"],"v":["eon"]},"uk":{"p":["aeon"],"v":[]},"us":{"p":["eon"],"v":[]}},{"n":"","ca":{"p":["aesthetic"],"v":["esthetic"]},"uk":{"p":["aesthetic"],"v":[]},"us":{"p":["esthetic"],"v":["aesthetic"]}},{"n":"","ca":{"p":["aging"],"v":["ageing"]},"uk":{"p":["ageing","aging"],"v":[]},"us":{"p":["aging"],"v":[]}},{"n":"","ca":{"p":["airplane"],"v":[]},"uk":{"p":["aeroplane"],"v":[]},"us":{"p":["airplane"],"v":[]}},{"n":"","ca":{"p":["aluminum"],"v":[]},"uk":{"p":["aluminium"],"v":[]},"us":{"p":["aluminum"],"v":[]}},{"n":"","ca":{"p":["amid"],"v":["amidst"]},"uk":{"p":["amid"],"v":["amidst"]},"us":{"p":["amid"],"v":[]}},{"n":"","ca":{"p":["amoeba"],"v":[]},"uk":{"p":["amoeba"],"v":[]},"us":{"p":["ameba"],"v":[]}},{"n":"","ca":{"p":["among"],"v":["amongst"]},"uk":{"p":["among"],"v":["amongst"]},"us":{"p":["among"],"v":[]}},{"n":"","ca":{"p":["amortization"],"v":[]},"uk":{"p":["amortisation"],"v":["amortization"]},"us":{"p":["amortization"],"v":[]}},{"n":"","ca":{"p":["amortize"],"v":[]},"uk":{"p":["amortise"],"v":["amortize"]},"us":{"p":["amortize"],"v":[]}},{"n":"","ca":{"p":["amphitheatre"],"v":[]},"uk":{"p":["amphitheatre"],"v":[]},"us":{"p":["amphitheater"],"v":[]}},{"n":"","ca":{"p":["anaesthesia"],"v":["anesthesia"]},"uk":{"p":["anaesthesia"],"v":[]},"us":{"p":["anesthesia"],"v":[]}},{"n":"analog when used as a technical term (i.e. not digital)","ca":{"p":["analogue"],"v":["analog"]},"uk":{"p":["analogue"],"v":[]},"us":{"p":["analogue","analog"],"v":[]}},{"n":"","ca":{"p":["analyze"],"v":["analyse"]},"uk":{"p":["analyse"],"v":[]},"us":{"p":["analyze"],"v":[]}},{"n":"","ca":{"p":["anemia"],"v":["anaemia"]},"uk":{"p":["anaemia"],"v":[]},"us":{"p":["anemia"],"v":[]}},{"n":"","ca":{"p":["anemic"],"v":["anaemic"]},"uk":{"p":["anaemic"],"v":[]},"us":{"p":["anemic"],"v":[]}},{"n":"noun meaning 'something added'; verb is always annex","ca":{"p":["annex"],"v":[]},"uk":{"p":["annexe"],"v":["annex"]},"us":{"p":["annex"],"v":[]}},{"n":"","ca":{"p":["apologize"],"v":[]},"uk":{"p":["apologise"],"v":["apologize"]},"us":{"p":["apologize"],"v":[]}},{"n":"appalled/appalling in all countries","ca":{"p":["appal"],"v":["appall"]},"uk":{"p":["appal"],"v":[]},"us":{"p":["appall"],"v":[]}},{"n":"","ca":{"p":["appetizer"],"v":[]},"uk":{"p":["appetiser"],"v":["appetizer"]},"us":{"p":["appetizer"],"v":[]}},{"n":"but 'arboreal' in all countries","ca":{"p":["arbour"],"v":["arbor"]},"uk":{"p":["arbour"],"v":[]},"us":{"p":["arbor"],"v":[]}},{"n":"","ca":{"p":["archaeology"],"v":["archeology"]},"uk":{"p":["archaeology"],"v":[]},"us":{"p":["archeology"],"v":["archaeology"]}},{"n":"","ca":{"p":["ardour"],"v":["ardor"]},"uk":{"p":["ardour"],"v":[]},"us":{"p":["ardor"],"v":[]}},{"n":"","ca":{"p":["artifact"],"v":[]},"uk":{"p":["artefact"],"v":[]},"us":{"p":["artifact"],"v":[]}},{"n":"","ca":{"p":["armour"],"v":["armor"]},"uk":{"p":["armour"],"v":[]},"us":{"p":["armor"],"v":[]}},{"n":"","ca":{"p":["authorize"],"v":[]},"uk":{"p":["authorise"],"v":["authorize"]},"us":{"p":["authorize"],"v":[]}},{"n":"","ca":{"p":["axe"],"v":[]},"uk":{"p":["axe"],"v":[]},"us":{"p":["ax"],"v":[]}},{"n":"","ca":{"p":["balk"],"v":[]},"uk":{"p":["balk"],"v":["baulk"]},"us":{"p":["balk"],"v":[]}},{"n":"","ca":{"p":["bandana"],"v":[]},"uk":{"p":["bandanna"],"v":[]},"us":{"p":["bandana"],"v":[]}},{"n":"","ca":{"p":["banister"],"v":[]},"uk":{"p":["banister"],"v":["bannister"]},"us":{"p":["banister"],"v":[]}},{"n":"","ca":{"p":["baptize"],"v":[]},"uk":{"p":["baptise"],"v":["baptize"]},"us":{"p":["baptize"],"v":[]}},{"n":"","ca":{"p":["barrelled"],"v":[]},"uk":{"p":["barrelled"],"v":[]},"us":{"p":["barreled"],"v":[]}},{"n":"","ca":{"p":["barrelling"],"v":[]},"uk":{"p":["barrelling"],"v":[]},"us":{"p":["barreling"],"v":[]}},{"n":"","ca":{"p":["bedevilled"],"v":[]},"uk":{"p":["bedevilled"],"v":[]},"us":{"p":["bedeviled"],"v":[]}},{"n":"","ca":{"p":["bedevilling"],"v":[]},"uk":{"p":["bedevilling"],"v":[]},"us":{"p":["bedeviling"],"v":[]}},{"n":"","ca":{"p":["behaviour"],"v":["behavior"]},"uk":{"p":["behaviour"],"v":[]},"us":{"p":["behavior"],"v":[]}},{"n":"","ca":{"p":["behoove"],"v":[]},"uk":{"p":["behove"],"v":[]},"us":{"p":["behoove"],"v":[]}},{"n":"","ca":{"p":["belabour"],"v":["belabor"]},"uk":{"p":["belabour"],"v":[]},"us":{"p":["belabor"],"v":[]}},{"n":"blonde sometimes used for a female as opposed to blond for a male","ca":{"p":["blond"],"v":["blonde"]},"uk":{"p":["blonde"],"v":[]},"us":{"p":["blond"],"v":["blonde"]}},{"n":"","ca":{"p":["breathalyzer"],"v":[]},"uk":{"p":["breathalyzer"],"v":["breathalyser"]},"us":{"p":["breathalyzer"],"v":[]}},{"n":"","ca":{"p":["brunette"],"v":[]},"uk":{"p":["brunette"],"v":[]},"us":{"p":["brunet"],"v":[]}},{"n":"","ca":{"p":["burette"],"v":["buret"]},"uk":{"p":["burette"],"v":[]},"us":{"p":["buret"],"v":["burette"]}},{"n":"","ca":{"p":["burned"],"v":["burnt"]},"uk":{"p":["burned"],"v":["burnt"]},"us":{"p":["burned"],"v":[]}},{"n":"","ca":{"p":["by-product"],"v":[]},"uk":{"p":["by-product"],"v":[]},"us":{"p":["byproduct"],"v":["by-product"]}},{"n":"","ca":{"p":["calibre"],"v":[]},"uk":{"p":["calibre"],"v":[]},"us":{"p":["caliber"],"v":[]}},{"n":"","ca":{"p":["caliper"],"v":[]},"uk":{"p":["caliper"],"v":[]},"us":{"p":["caliper"],"v":["calliper"]}},{"n":"","ca":{"p":["cancellation"],"v":[]},"uk":{"p":["cancellation"],"v":[]},"us":{"p":["cancelation"],"v":["cancellation"]}},{"n":"","ca":{"p":["cancelled"],"v":[]},"uk":{"p":["cancelled"],"v":[]},"us":{"p":["canceled"],"v":[]}},{"n":"","ca":{"p":["cancelling"],"v":[]},"uk":{"p":["cancelling"],"v":[]},"us":{"p":["canceling"],"v":[]}},{"n":"","ca":{"p":["candour"],"v":["candor"]},"uk":{"p":["candour"],"v":[]},"us":{"p":["candor"],"v":[]}},{"n":"","ca":{"p":["capitalize"],"v":[]},"uk":{"p":["capitalise"],"v":["capitalize"]},"us":{"p":["capitalize"],"v":[]}},{"n":"","ca":{"p":["caramelize"],"v":[]},"uk":{"p":["caramelise"],"v":["caramelize"]},"us":{"p":["caramelize"],"v":[]}},{"n":"","ca":{"p":["carburetor"],"v":[]},"uk":{"p":["carburettor"],"v":[]},"us":{"p":["carburetor"],"v":[]}},{"n":"","ca":{"p":["catalogue"],"v":[]},"uk":{"p":["catalogue"],"v":[]},"us":{"p":["catalog"],"v":["catalogue"]}},{"n":"","ca":{"p":["catalyze"],"v":[]},"uk":{"p":["catalyse"],"v":[]},"us":{"p":["catalyze"],"v":[]}},{"n":"","ca":{"p":["categorization"],"v":[]},"uk":{"p":["categorisation"],"v":["categorization"]},"us":{"p":["categorization"],"v":[]}},{"n":"","ca":{"p":["categorize"],"v":[]},"uk":{"p":["categorise"],"v":["categorize"]},"us":{"p":["categorize"],"v":[]}},{"n":"","ca":{"p":["cauldron"],"v":[]},"uk":{"p":["cauldron"],"v":[]},"us":{"p":["cauldron"],"v":["caldron"]}},{"n":"","ca":{"p":["cauterize"],"v":[]},"uk":{"p":["cauterise"],"v":["cauterize"]},"us":{"p":["cauterize"],"v":[]}},{"n":"","ca":{"p":["centimetre"],"v":[]},"uk":{"p":["centimetre"],"v":[]},"us":{"p":["centimeter"],"v":[]}},{"n":"","ca":{"p":["centre"],"v":["center"]},"uk":{"p":["centre"],"v":[]},"us":{"p":["center"],"v":[]}},{"n":"","ca":{"p":["cesarean"],"v":["caesarian"]},"uk":{"p":["caesarean"],"v":[]},"us":{"p":["cesarean"],"v":["caesarean"]}},{"n":"","ca":{"p":["cesium"],"v":[]},"uk":{"p":["caesium"],"v":[]},"us":{"p":["cesium"],"v":[]}},{"n":"","ca":{"p":["characterize"],"v":[]},"uk":{"p":["characterise"],"v":["characterize"]},"us":{"p":["characterize"],"v":[]}},{"n":"","ca":{"p":["checkered"],"v":["chequered"]},"uk":{"p":["chequered"],"v":[]},"us":{"p":["checkered"],"v":[]}},{"n":"noun, meaning 'form of payment'; otherwise check","ca":{"p":["cheque"],"v":[]},"uk":{"p":["cheque"],"v":[]},"us":{"p":["check"],"v":[]}},{"n":"","ca":{"p":["chili"],"v":[]},"uk":{"p":["chilli"],"v":["chili"]},"us":{"p":["chili"],"v":["chile"]}},{"n":"","ca":{"p":["cigarette"],"v":[]},"uk":{"p":["cigarette"],"v":[]},"us":{"p":["cigarette"],"v":["cigaret"]}},{"n":"","ca":{"p":["cipher"],"v":[]},"uk":{"p":["cipher"],"v":["cypher"]},"us":{"p":["cipher"],"v":[]}},{"n":"","ca":{"p":["civilization"],"v":[]},"uk":{"p":["civilisation"],"v":["civilization"]},"us":{"p":["civilization"],"v":[]}},{"n":"","ca":{"p":["civilize"],"v":[]},"uk":{"p":["civilise"],"v":["civilize"]},"us":{"p":["civilize"],"v":[]}},{"n":"but 'clamorous' in all countries","ca":{"p":["clamour"],"v":["clamor"]},"uk":{"p":["clamour"],"v":[]},"us":{"p":["clamor"],"v":[]}},{"n":"","ca":{"p":["clangour"],"v":["clangor"]},"uk":{"p":["clangour"],"v":[]},"us":{"p":["clangor"],"v":[]}},{"n":"","ca":{"p":["co-author"],"v":["coauthor"]},"uk":{"p":["co-author"],"v":[]},"us":{"p":["coauthor"],"v":[]}},{"n":"","ca":{"p":["colonize"],"v":[]},"uk":{"p":["colonise"],"v":["colonize"]},"us":{"p":["colonize"],"v":[]}},{"n":"","ca":{"p":["colour"],"v":["color"]},"uk":{"p":["colour"],"v":[]},"us":{"p":["color"],"v":[]}},{"n":"","ca":{"p":["commercialize"],"v":[]},"uk":{"p":["commercialise"],"v":["commercialize"]},"us":{"p":["commercialize"],"v":[]}},{"n":"","ca":{"p":["computerize"],"v":[]},"uk":{"p":["computerise"],"v":["computerize"]},"us":{"p":["computerize"],"v":[]}},{"n":"","ca":{"p":["connection"],"v":[]},"uk":{"p":["connection"],"v":["connexion"]},"us":{"p":["connection"],"v":[]}},{"n":"both spellings equally acceptable","ca":{"p":["conjuror","conjurer"],"v":[]},"uk":{"p":["conjuror","conjurer"],"v":[]},"us":{"p":["conjuror","conjurer"],"v":[]}},{"n":"","ca":{"p":["co-opt"],"v":["coopt"]},"uk":{"p":["co-opt"],"v":[]},"us":{"p":["coopt"],"v":[]}},{"n":"","ca":{"p":["councillor"],"v":["councilor"]},"uk":{"p":["councillor"],"v":[]},"us":{"p":["councilor"],"v":[]}},{"n":"","ca":{"p":["counselled"],"v":[]},"uk":{"p":["counselled"],"v":[]},"us":{"p":["counseled"],"v":[]}},{"n":"","ca":{"p":["counselling"],"v":[]},"uk":{"p":["counselling"],"v":[]},"us":{"p":["counseling"],"v":[]}},{"n":"","ca":{"p":["counsellor"],"v":["counselor"]},"uk":{"p":["counsellor"],"v":[]},"us":{"p":["counselor"],"v":[]}},{"n":"","ca":{"p":["counter-attack"],"v":[]},"uk":{"p":["counter-attack"],"v":[]},"us":{"p":["counterattack"],"v":[]}},{"n":"","ca":{"p":["cozy"],"v":["cosy"]},"uk":{"p":["cosy"],"v":[]},"us":{"p":["cozy"],"v":[]}},{"n":"","ca":{"p":["criticize"],"v":[]},"uk":{"p":["criticise"],"v":["criticize"]},"us":{"p":["criticize"],"v":[]}},{"n":"","ca":{"p":["crueller"],"v":[]},"uk":{"p":["crueller"],"v":[]},"us":{"p":["crueler"],"v":[]}},{"n":"","ca":{"p":["cruellest"],"v":[]},"uk":{"p":["cruellest"],"v":[]},"us":{"p":["cruelest"],"v":[]}},{"n":"","ca":{"p":["crystalline"],"v":[]},"uk":{"p":["crystalline"],"v":[]},"us":{"p":["crystaline"],"v":[]}},{"n":"","ca":{"p":["crystallize"],"v":[]},"uk":{"p":["crystallise"],"v":["crystallize"]},"us":{"p":["crystalize"],"v":["crystallize"]}},{"n":"kerb only used for noun meaning 'edge of road' in UK; other meanings curb","ca":{"p":["curb"],"v":[]},"uk":{"p":["curb"],"v":["kerb"]},"us":{"p":["curb"],"v":[]}},{"n":"","ca":{"p":["customize"],"v":[]},"uk":{"p":["customise"],"v":["customize"]},"us":{"p":["customize"],"v":[]}},{"n":"defense often used in sports context in Canada; always defensive","ca":{"p":["defence"],"v":["defense"]},"uk":{"p":["defence"],"v":[]},"us":{"p":["defense"],"v":[]}},{"n":"","ca":{"p":["deflection"],"v":[]},"uk":{"p":["deflection"],"v":["deflexion"]},"us":{"p":["deflection"],"v":[]}},{"n":"","ca":{"p":["demagogue"],"v":[]},"uk":{"p":["demagogue"],"v":[]},"us":{"p":["demagogue"],"v":["demagog"]}},{"n":"","ca":{"p":["demeanour"],"v":["demeanor"]},"uk":{"p":["demeanour"],"v":[]},"us":{"p":["demeanor"],"v":[]}},{"n":"","ca":{"p":["demoralize"],"v":[]},"uk":{"p":["demoralise"],"v":["demoralize"]},"us":{"p":["demoralize"],"v":[]}},{"n":"noun meaning 'person who relies on another'; adjective is always dependent","ca":{"p":["dependant"],"v":[]},"uk":{"p":["dependant"],"v":[]},"us":{"p":["dependent"],"v":[]}},{"n":"","ca":{"p":["dialled"],"v":[]},"uk":{"p":["dialled"],"v":[]},"us":{"p":["dialed"],"v":[]}},{"n":"","ca":{"p":["dialling"],"v":[]},"uk":{"p":["dialling"],"v":[]},"us":{"p":["dialing"],"v":[]}},{"n":"","ca":{"p":["dialogue"],"v":[]},"uk":{"p":["dialogue"],"v":[]},"us":{"p":["dialog"],"v":["dialogue"]}},{"n":"","ca":{"p":["diarrhea"],"v":[]},"uk":{"p":["diarrhoea"],"v":[]},"us":{"p":["diarrhea"],"v":[]}},{"n":"","ca":{"p":["dietitian"],"v":["dietician"]},"uk":{"p":["dietician"],"v":["dietitian"]},"us":{"p":["dietician"],"v":["dietitian"]}},{"n":"","ca":{"p":["digitize"],"v":[]},"uk":{"p":["digitise"],"v":["digitize"]},"us":{"p":["digitize"],"v":[]}},{"n":"refers to general use of word; always use disc for recordings; always use disk for computers","ca":{"p":["disc"],"v":[]},"uk":{"p":["disc"],"v":[]},"us":{"p":["disk"],"v":[]}},{"n":"","ca":{"p":["dishevelled"],"v":["disheveled"]},"uk":{"p":["dishevelled"],"v":[]},"us":{"p":["disheveled"],"v":[]}},{"n":"","ca":{"p":["dispatch"],"v":[]},"uk":{"p":["dispatch"],"v":["despatch"]},"us":{"p":["dispatch"],"v":[]}},{"n":"distilled/distilling in all countries","ca":{"p":["distil"],"v":["distill"]},"uk":{"p":["distil"],"v":[]},"us":{"p":["distill"],"v":[]}},{"n":"","ca":{"p":["doughnut"],"v":["donut"]},"uk":{"p":["doughnut"],"v":[]},"us":{"p":["doughnut"],"v":["donut"]}},{"n":"noun meaning 'current of air' spelled draught in UK; otherwise draft","ca":{"p":["draft"],"v":[]},"uk":{"p":["draught","draft"],"v":[]},"us":{"p":["draft"],"v":[]}},{"n":"","ca":{"p":["dreamed"],"v":["dreamt"]},"uk":{"p":["dreamed"],"v":["dreamt"]},"us":{"p":["dreamed"],"v":[]}},{"n":"","ca":{"p":["duelled"],"v":[]},"uk":{"p":["duelled"],"v":[]},"us":{"p":["dueled"],"v":[]}},{"n":"","ca":{"p":["duelling"],"v":[]},"uk":{"p":["duelling"],"v":[]},"us":{"p":["dueling"],"v":[]}},{"n":"","ca":{"p":["dwelled"],"v":["dwelt"]},"uk":{"p":["dwelled"],"v":["dwelt"]},"us":{"p":["dwelled"],"v":[]}},{"n":"earnt is now very unusual","ca":{"p":["earned"],"v":[]},"uk":{"p":["earned"],"v":["earnt"]},"us":{"p":["earned"],"v":[]}},{"n":"","ca":{"p":["economize"],"v":[]},"uk":{"p":["economise"],"v":["economize"]},"us":{"p":["economize"],"v":[]}},{"n":"","ca":{"p":["edema"],"v":[]},"uk":{"p":["oedema","edema"],"v":[]},"us":{"p":["edema"],"v":[]}},{"n":"","ca":{"p":["empathize"],"v":[]},"uk":{"p":["empathise"],"v":["empathize"]},"us":{"p":["empathize"],"v":[]}},{"n":"","ca":{"p":["emphasize"],"v":[]},"uk":{"p":["emphasise"],"v":["emphasize"]},"us":{"p":["emphasize"],"v":[]}},{"n":"","ca":{"p":["enamour"],"v":["enamor"]},"uk":{"p":["enamour"],"v":[]},"us":{"p":["enamor"],"v":[]}},{"n":"","ca":{"p":["encyclopedia"],"v":[]},"uk":{"p":["encyclopaedia"],"v":[]},"us":{"p":["encyclopedia"],"v":[]}},{"n":"","ca":{"p":["endeavour"],"v":["endeavor"]},"uk":{"p":["endeavour"],"v":[]},"us":{"p":["endeavor"],"v":[]}},{"n":"enrolled/enrolling in all countries","ca":{"p":["enrol"],"v":["enroll"]},"uk":{"p":["enrol"],"v":[]},"us":{"p":["enroll"],"v":[]}},{"n":"","ca":{"p":["enrolment"],"v":["enrollment"]},"uk":{"p":["enrolment"],"v":[]},"us":{"p":["enrollment"],"v":[]}},{"n":"enthralled/enthralling in all countries","ca":{"p":["enthral"],"v":["enthrall"]},"uk":{"p":["enthral"],"v":[]},"us":{"p":["enthrall"],"v":[]}},{"n":"","ca":{"p":["enthrallment"],"v":[]},"uk":{"p":["enthralment"],"v":[]},"us":{"p":["enthrallment"],"v":[]}},{"n":"","ca":{"p":["epilogue"],"v":[]},"uk":{"p":["epilogue"],"v":[]},"us":{"p":["epilogue"],"v":["epilog"]}},{"n":"","ca":{"p":["equalled"],"v":[]},"uk":{"p":["equalled"],"v":[]},"us":{"p":["equaled"],"v":[]}},{"n":"","ca":{"p":["equalling"],"v":[]},"uk":{"p":["equalling"],"v":[]},"us":{"p":["equaling"],"v":[]}},{"n":"","ca":{"p":["esophagus"],"v":[]},"uk":{"p":["oesophagus","esophagus"],"v":[]},"us":{"p":["esophagus"],"v":[]}},{"n":"","ca":{"p":["estrogen"],"v":[]},"uk":{"p":["oestrogen","estrogen"],"v":[]},"us":{"p":["estrogen"],"v":[]}},{"n":"extolled/extolling in all countries","ca":{"p":["extol"],"v":[]},"uk":{"p":["extol"],"v":[]},"us":{"p":["extol"],"v":["extoll"]}},{"n":"","ca":{"p":["familiarize"],"v":[]},"uk":{"p":["familiarise"],"v":["familiarize"]},"us":{"p":["familiarize"],"v":[]}},{"n":"","ca":{"p":["favour"],"v":["favor"]},"uk":{"p":["favour"],"v":[]},"us":{"p":["favor"],"v":[]}},{"n":"","ca":{"p":["favourite"],"v":["favorite"]},"uk":{"p":["favourite"],"v":[]},"us":{"p":["favorite"],"v":[]}},{"n":"","ca":{"p":["feces"],"v":[]},"uk":{"p":["faeces"],"v":[]},"us":{"p":["feces"],"v":[]}},{"n":"","ca":{"p":["fervour"],"v":["fervor"]},"uk":{"p":["fervour"],"v":[]},"us":{"p":["fervor"],"v":[]}},{"n":"","ca":{"p":["fetid"],"v":[]},"uk":{"p":["foetid"],"v":[]},"us":{"p":["fetid"],"v":[]}},{"n":"","ca":{"p":["fetus"],"v":["foetus"]},"uk":{"p":["foetus","fetus"],"v":[]},"us":{"p":["fetus"],"v":[]}},{"n":"","ca":{"p":["fibre"],"v":[]},"uk":{"p":["fibre"],"v":[]},"us":{"p":["fiber"],"v":[]}},{"n":"","ca":{"p":["finalize"],"v":[]},"uk":{"p":["finalise"],"v":["finalize"]},"us":{"p":["finalize"],"v":[]}},{"n":"","ca":{"p":["flavour"],"v":["flavor"]},"uk":{"p":["flavour"],"v":[]},"us":{"p":["flavor"],"v":[]}},{"n":"","ca":{"p":["flutist"],"v":["flautist"]},"uk":{"p":["flautist"],"v":[]},"us":{"p":["flutist"],"v":[]}},{"n":"","ca":{"p":["focused"],"v":[]},"uk":{"p":["focused"],"v":["focussed"]},"us":{"p":["focused"],"v":["focussed"]}},{"n":"","ca":{"p":["focusing"],"v":[]},"uk":{"p":["focusing"],"v":["focussing"]},"us":{"p":["focusing"],"v":["focussing"]}},{"n":"","ca":{"p":["forever"],"v":[]},"uk":{"p":["for ever"],"v":["forever"]},"us":{"p":["forever"],"v":[]}},{"n":"","ca":{"p":["fuelled"],"v":[]},"uk":{"p":["fuelled"],"v":[]},"us":{"p":["fueled"],"v":[]}},{"n":"","ca":{"p":["fuelling"],"v":[]},"uk":{"p":["fuelling"],"v":[]},"us":{"p":["fueling"],"v":[]}},{"n":"fulfilled/fulfilling in all countries","ca":{"p":["fulfill"],"v":["fulfil"]},"uk":{"p":["fulfil"],"v":[]},"us":{"p":["fulfill"],"v":[]}},{"n":"","ca":{"p":["fulfilment"],"v":["fulfillment"]},"uk":{"p":["fulfilment"],"v":[]},"us":{"p":["fulfillment"],"v":[]}},{"n":"","ca":{"p":["funnelled"],"v":[]},"uk":{"p":["funnelled"],"v":[]},"us":{"p":["funneled"],"v":[]}},{"n":"","ca":{"p":["funnelling"],"v":[]},"uk":{"p":["funnelling"],"v":[]},"us":{"p":["funneling"],"v":[]}},{"n":"","ca":{"p":["furor"],"v":[]},"uk":{"p":["furore"],"v":[]},"us":{"p":["furor"],"v":[]}},{"n":"","ca":{"p":["galvanize"],"v":[]},"uk":{"p":["galvanise"],"v":["galvanize"]},"us":{"p":["galvanize"],"v":[]}},{"n":"","ca":{"p":["gauge"],"v":[]},"uk":{"p":["gauge"],"v":[]},"us":{"p":["gauge","gage"],"v":[]}},{"n":"","ca":{"p":["generalize"],"v":[]},"uk":{"p":["generalise"],"v":["generalize"]},"us":{"p":["generalize"],"v":[]}},{"n":"","ca":{"p":["glamour"],"v":["glamor"]},"uk":{"p":["glamour"],"v":[]},"us":{"p":["glamour"],"v":["glamor"]}},{"n":"","ca":{"p":["goitre"],"v":[]},"uk":{"p":["goitre"],"v":[]},"us":{"p":["goiter"],"v":[]}},{"n":"","ca":{"p":["gonorrhea"],"v":[]},"uk":{"p":["gonorrhoea"],"v":[]},"us":{"p":["gonorrhea"],"v":[]}},{"n":"","ca":{"p":["goodbye"],"v":[]},"uk":{"p":["goodbye"],"v":[]},"us":{"p":["good-bye"],"v":["good-by"]}},{"n":"","ca":{"p":["gram"],"v":[]},"uk":{"p":["gram"],"v":["gramme"]},"us":{"p":["gram"],"v":[]}},{"n":"","ca":{"p":["grey"],"v":[]},"uk":{"p":["grey"],"v":[]},"us":{"p":["gray"],"v":[]}},{"n":"","ca":{"p":["gruelling"],"v":[]},"uk":{"p":["gruelling"],"v":[]},"us":{"p":["grueling"],"v":[]}},{"n":"","ca":{"p":["gynecology"],"v":["gynaecology"]},"uk":{"p":["gynaecology"],"v":[]},"us":{"p":["gynecology"],"v":[]}},{"n":"","ca":{"p":["harbour"],"v":["harbor"]},"uk":{"p":["harbour"],"v":[]},"us":{"p":["harbor"],"v":[]}},{"n":"","ca":{"p":["harmonize"],"v":[]},"uk":{"p":["harmonise"],"v":["harmonize"]},"us":{"p":["harmonize"],"v":[]}},{"n":"","ca":{"p":["hauler"],"v":[]},"uk":{"p":["haulier"],"v":[]},"us":{"p":["hauler"],"v":[]}},{"n":"","ca":{"p":["hematite"],"v":[]},"uk":{"p":["haematite"],"v":[]},"us":{"p":["hematite"],"v":[]}},{"n":"","ca":{"p":["hematologist"],"v":[]},"uk":{"p":["haematologist"],"v":[]},"us":{"p":["hematologist"],"v":[]}},{"n":"","ca":{"p":["hemoglobin"],"v":[]},"uk":{"p":["haemoglobin"],"v":[]},"us":{"p":["hemoglobin"],"v":[]}},{"n":"","ca":{"p":["hemophilia"],"v":[]},"uk":{"p":["haemophilia"],"v":[]},"us":{"p":["hemophilia"],"v":[]}},{"n":"","ca":{"p":["hemorrhage"],"v":[]},"uk":{"p":["haemorrhage"],"v":[]},"us":{"p":["hemorrhage"],"v":[]}},{"n":"","ca":{"p":["hiccup"],"v":[]},"uk":{"p":["hiccough"],"v":["hiccup"]},"us":{"p":["hiccup"],"v":[]}},{"n":"","ca":{"p":["hireable"],"v":[]},"uk":{"p":["hireable"],"v":[]},"us":{"p":["hirable"],"v":["hireable"]}},{"n":"","ca":{"p":["homeopathy"],"v":[]},"uk":{"p":["homeopathy"],"v":["homoeopathy"]},"us":{"p":["homeopathy"],"v":[]}},{"n":"","ca":{"p":["honour"],"v":["honor"]},"uk":{"p":["honour"],"v":[]},"us":{"p":["honor"],"v":[]}},{"n":"","ca":{"p":["honourable"],"v":["honorable"]},"uk":{"p":["honourable"],"v":[]},"us":{"p":["honorable"],"v":[]}},{"n":"","ca":{"p":["hospitalize"],"v":[]},"uk":{"p":["hospitalise"],"v":["hospitalize"]},"us":{"p":["hospitalize"],"v":[]}},{"n":"but 'humorous' in all countries","ca":{"p":["humour"],"v":["humor"]},"uk":{"p":["humour"],"v":[]},"us":{"p":["humor"],"v":[]}},{"n":"","ca":{"p":["hypnotize"],"v":[]},"uk":{"p":["hypnotise"],"v":["hypnotize"]},"us":{"p":["hypnotize"],"v":[]}},{"n":"","ca":{"p":["hypothesize"],"v":[]},"uk":{"p":["hypothesise"],"v":["hypothesize"]},"us":{"p":["hypothesize"],"v":[]}},{"n":"","ca":{"p":["idolize"],"v":[]},"uk":{"p":["idolise"],"v":["idolize"]},"us":{"p":["idolize"],"v":[]}},{"n":"","ca":{"p":["immunization"],"v":[]},"uk":{"p":["immunisation"],"v":["immunization"]},"us":{"p":["immunization"],"v":[]}},{"n":"","ca":{"p":["immunize"],"v":[]},"uk":{"p":["immunise"],"v":["immunize"]},"us":{"p":["immunize"],"v":[]}},{"n":"","ca":{"p":["immortalize"],"v":[]},"uk":{"p":["immortalise"],"v":["immortalize"]},"us":{"p":["immortalize"],"v":[]}},{"n":"","ca":{"p":["imperilled"],"v":[]},"uk":{"p":["imperilled"],"v":[]},"us":{"p":["imperiled"],"v":[]}},{"n":"","ca":{"p":["imperilling"],"v":[]},"uk":{"p":["imperilling"],"v":[]},"us":{"p":["imperiling"],"v":[]}},{"n":"","ca":{"p":["industrialization"],"v":[]},"uk":{"p":["industrialisation"],"v":["industrialization"]},"us":{"p":["industrialization"],"v":[]}},{"n":"","ca":{"p":["industrialize"],"v":[]},"uk":{"p":["industrialise"],"v":["industrialize"]},"us":{"p":["industrialize"],"v":[]}},{"n":"","ca":{"p":["inflection"],"v":[]},"uk":{"p":["inflection"],"v":["inflexion"]},"us":{"p":["inflection"],"v":[]}},{"n":"","ca":{"p":["initialization"],"v":[]},"uk":{"p":["initialisation"],"v":["initialization"]},"us":{"p":["initialization"],"v":[]}},{"n":"","ca":{"p":["initialize"],"v":[]},"uk":{"p":["initialise"],"v":["initialize"]},"us":{"p":["initialize"],"v":[]}},{"n":"","ca":{"p":["initialled"],"v":[]},"uk":{"p":["initialled"],"v":[]},"us":{"p":["initialed"],"v":[]}},{"n":"","ca":{"p":["initialling"],"v":[]},"uk":{"p":["initialling"],"v":[]},"us":{"p":["initialing"],"v":[]}},{"n":"","ca":{"p":["inquire"],"v":["enquire"]},"uk":{"p":["enquire"],"v":[]},"us":{"p":["inquire"],"v":[]}},{"n":"in Britain and Canada, inquiry has specific legal meaning","ca":{"p":["inquiry"],"v":["enquiry"]},"uk":{"p":["enquiry"],"v":["inquiry"]},"us":{"p":["inquiry"],"v":[]}},{"n":"in Britain and Canada, insure has specific commercial meaning","ca":{"p":["insure"],"v":["ensure"]},"uk":{"p":["ensure"],"v":["insure"]},"us":{"p":["insure"],"v":[]}},{"n":"installed/installing in all countries","ca":{"p":["install"],"v":["instal"]},"uk":{"p":["instal"],"v":["install"]},"us":{"p":["install"],"v":[]}},{"n":"","ca":{"p":["instalment"],"v":["installment"]},"uk":{"p":["instalment"],"v":["installment"]},"us":{"p":["installment"],"v":[]}},{"n":"instilled/instilling in all countries","ca":{"p":["instill"],"v":["instil"]},"uk":{"p":["instil"],"v":[]},"us":{"p":["instill"],"v":[]}},{"n":"","ca":{"p":["institutionalize"],"v":[]},"uk":{"p":["institutionalise"],"v":["institutionalize"]},"us":{"p":["institutionalize"],"v":[]}},{"n":"","ca":{"p":["ionize"],"v":[]},"uk":{"p":["ionise"],"v":["ionize"]},"us":{"p":["ionize"],"v":[]}},{"n":"gaol is now considered old fashioned, even in Britain","ca":{"p":["jail"],"v":[]},"uk":{"p":["jail","gaol"],"v":[]},"us":{"p":["jail"],"v":[]}},{"n":"","ca":{"p":["jeweller"],"v":[]},"uk":{"p":["jeweller"],"v":[]},"us":{"p":["jeweler"],"v":[]}},{"n":"","ca":{"p":["jewellery"],"v":["jewelry"]},"uk":{"p":["jewellery"],"v":[]},"us":{"p":["jewelry"],"v":[]}},{"n":"","ca":{"p":["journalize"],"v":[]},"uk":{"p":["journalise"],"v":["journalize"]},"us":{"p":["journalize"],"v":[]}},{"n":"","ca":{"p":["judgment"],"v":["judgement"]},"uk":{"p":["judgment"],"v":["judgement"]},"us":{"p":["judgment"],"v":[]}},{"n":"","ca":{"p":["kidnapped"],"v":[]},"uk":{"p":["kidnapped"],"v":[]},"us":{"p":["kidnaped"],"v":["kidnapped"]}},{"n":"","ca":{"p":["kilogram"],"v":["kilogramme"]},"uk":{"p":["kilogram"],"v":[]},"us":{"p":["kilogram"],"v":[]}},{"n":"","ca":{"p":["kilometre"],"v":[]},"uk":{"p":["kilometre"],"v":[]},"us":{"p":["kilometer"],"v":[]}},{"n":"","ca":{"p":["kneeled"],"v":["knelt"]},"uk":{"p":["knelt"],"v":["kneeled"]},"us":{"p":["kneeled"],"v":[]}},{"n":"","ca":{"p":["labelled"],"v":[]},"uk":{"p":["labelled"],"v":[]},"us":{"p":["labeled"],"v":[]}},{"n":"","ca":{"p":["labelling"],"v":[]},"uk":{"p":["labelling"],"v":[]},"us":{"p":["labeling"],"v":[]}},{"n":"","ca":{"p":["labour"],"v":["labor"]},"uk":{"p":["labour"],"v":[]},"us":{"p":["labor"],"v":[]}},{"n":"","ca":{"p":["lasagna"],"v":[]},"uk":{"p":["lasagne"],"v":[]},"us":{"p":["lasagna"],"v":[]}},{"n":"","ca":{"p":["leaned"],"v":[]},"uk":{"p":["leaned"],"v":["leant"]},"us":{"p":["leaned"],"v":[]}},{"n":"","ca":{"p":["learned"],"v":[]},"uk":{"p":["learned"],"v":["learnt"]},"us":{"p":["learned"],"v":[]}},{"n":"","ca":{"p":["leaped"],"v":["leapt"]},"uk":{"p":["leapt"],"v":["leaped"]},"us":{"p":["leaped"],"v":[]}},{"n":"","ca":{"p":["legalize"],"v":[]},"uk":{"p":["legalise"],"v":["legalize"]},"us":{"p":["legalize"],"v":[]}},{"n":"","ca":{"p":["leukemia"],"v":["leukaemia"]},"uk":{"p":["leukaemia"],"v":[]},"us":{"p":["leukemia"],"v":[]}},{"n":"","ca":{"p":["levelled"],"v":[]},"uk":{"p":["levelled"],"v":[]},"us":{"p":["leveled"],"v":[]}},{"n":"","ca":{"p":["levelling"],"v":[]},"uk":{"p":["levelling"],"v":[]},"us":{"p":["leveling"],"v":[]}},{"n":"","ca":{"p":["libellous"],"v":[]},"uk":{"p":["libellous"],"v":[]},"us":{"p":["libelous"],"v":["libellous"]}},{"n":"noun; verb is always spelled license","ca":{"p":["licence"],"v":["license"]},"uk":{"p":["licence"],"v":[]},"us":{"p":["license"],"v":[]}},{"n":"","ca":{"p":["likeable"],"v":["likable"]},"uk":{"p":["likeable"],"v":["likable"]},"us":{"p":["likable"],"v":[]}},{"n":"","ca":{"p":["licorice"],"v":["liquorice"]},"uk":{"p":["liquorice"],"v":[]},"us":{"p":["licorice"],"v":[]}},{"n":"","ca":{"p":["litre"],"v":[]},"uk":{"p":["litre"],"v":[]},"us":{"p":["liter"],"v":[]}},{"n":"","ca":{"p":["livable"],"v":["liveable"]},"uk":{"p":["liveable"],"v":[]},"us":{"p":["livable"],"v":[]}},{"n":"","ca":{"p":["logorrhea"],"v":[]},"uk":{"p":["logorrhoea"],"v":[]},"us":{"p":["logorrhea"],"v":[]}},{"n":"","ca":{"p":["louvre"],"v":[]},"uk":{"p":["louvre"],"v":[]},"us":{"p":["louver"],"v":[]}},{"n":"","ca":{"p":["lovable"],"v":[]},"uk":{"p":["lovable"],"v":["loveable"]},"us":{"p":["lovable"],"v":[]}},{"n":"","ca":{"p":["lustre"],"v":["luster"]},"uk":{"p":["lustre"],"v":[]},"us":{"p":["luster"],"v":[]}},{"n":"","ca":{"p":["macabre"],"v":[]},"uk":{"p":["macabre"],"v":[]},"us":{"p":["macaber"],"v":["macabre"]}},{"n":"","ca":{"p":["manoeuvre"],"v":[]},"uk":{"p":["manoeuvre"],"v":[]},"us":{"p":["maneuver"],"v":[]}},{"n":"","ca":{"p":["marshal"],"v":[]},"uk":{"p":["marshal"],"v":[]},"us":{"p":["marshal"],"v":["marshall"]}},{"n":"","ca":{"p":["marvelled"],"v":[]},"uk":{"p":["marvelled"],"v":[]},"us":{"p":["marveled"],"v":[]}},{"n":"","ca":{"p":["marvelling"],"v":[]},"uk":{"p":["marvelling"],"v":[]},"us":{"p":["marveling"],"v":[]}},{"n":"","ca":{"p":["marvellous"],"v":[]},"uk":{"p":["marvellous"],"v":[]},"us":{"p":["marvelous"],"v":[]}},{"n":"refers to a dramatic entertainment; otherwise mask","ca":{"p":["masque"],"v":[]},"uk":{"p":["masque"],"v":[]},"us":{"p":["masque"],"v":["mask"]}},{"n":"","ca":{"p":["matte"],"v":[]},"uk":{"p":["matte"],"v":[]},"us":{"p":["matt"],"v":[]}},{"n":"","ca":{"p":["maximize"],"v":[]},"uk":{"p":["maximise"],"v":["maximize"]},"us":{"p":["maximize"],"v":[]}},{"n":"","ca":{"p":["meagre"],"v":["meager"]},"uk":{"p":["meagre"],"v":[]},"us":{"p":["meager"],"v":[]}},{"n":"","ca":{"p":["medallist"],"v":[]},"uk":{"p":["medallist"],"v":[]},"us":{"p":["medalist"],"v":[]}},{"n":"","ca":{"p":["medieval"],"v":[]},"uk":{"p":["mediaeval"],"v":["medieval"]},"us":{"p":["medieval"],"v":[]}},{"n":"","ca":{"p":["memorialize"],"v":[]},"uk":{"p":["memorialise"],"v":["memorialize"]},"us":{"p":["memorialize"],"v":[]}},{"n":"","ca":{"p":["memorize"],"v":[]},"uk":{"p":["memorise"],"v":["memorize"]},"us":{"p":["memorize"],"v":[]}},{"n":"","ca":{"p":["mesmerize"],"v":[]},"uk":{"p":["mesmerise"],"v":["mesmerize"]},"us":{"p":["mesmerize"],"v":[]}},{"n":"noun meaning 'unit of length'; noun meaning 'measuring device' is always spelled meter","ca":{"p":["metre"],"v":[]},"uk":{"p":["metre"],"v":[]},"us":{"p":["meter"],"v":[]}},{"n":"","ca":{"p":["militarize"],"v":[]},"uk":{"p":["militarise"],"v":["militarize"]},"us":{"p":["militarize"],"v":[]}},{"n":"","ca":{"p":["milligram"],"v":[]},"uk":{"p":["milligram"],"v":["milligramme"]},"us":{"p":["milligram"],"v":[]}},{"n":"","ca":{"p":["millimetre"],"v":[]},"uk":{"p":["millimetre"],"v":[]},"us":{"p":["millimeter"],"v":[]}},{"n":"","ca":{"p":["mineralize"],"v":[]},"uk":{"p":["mineralise"],"v":["mineralize"]},"us":{"p":["mineralize"],"v":[]}},{"n":"","ca":{"p":["miniaturize"],"v":[]},"uk":{"p":["miniaturise"],"v":["miniaturize"]},"us":{"p":["miniaturize"],"v":[]}},{"n":"","ca":{"p":["minimize"],"v":[]},"uk":{"p":["minimise"],"v":["minimize"]},"us":{"p":["minimize"],"v":[]}},{"n":"","ca":{"p":["misdemeanour"],"v":["misdemeanor"]},"uk":{"p":["misdemeanour"],"v":[]},"us":{"p":["misdemeanor"],"v":[]}},{"n":"","ca":{"p":["mitre"],"v":[]},"uk":{"p":["mitre"],"v":[]},"us":{"p":["miter"],"v":[]}},{"n":"","ca":{"p":["mobilize"],"v":[]},"uk":{"p":["mobilise"],"v":["mobilize"]},"us":{"p":["mobilize"],"v":[]}},{"n":"","ca":{"p":["modelled"],"v":[]},"uk":{"p":["modelled"],"v":[]},"us":{"p":["modeled"],"v":[]}},{"n":"","ca":{"p":["modelling"],"v":[]},"uk":{"p":["modelling"],"v":[]},"us":{"p":["modeling"],"v":[]}},{"n":"","ca":{"p":["mollusc"],"v":[]},"uk":{"p":["mollusc"],"v":[]},"us":{"p":["mollusk"],"v":["mollusc"]}},{"n":"","ca":{"p":["monologue"],"v":[]},"uk":{"p":["monologue"],"v":[]},"us":{"p":["monologue"],"v":["monolog"]}},{"n":"","ca":{"p":["mould"],"v":["mold"]},"uk":{"p":["mould"],"v":[]},"us":{"p":["mold"],"v":[]}},{"n":"","ca":{"p":["moult"],"v":[]},"uk":{"p":["moult"],"v":[]},"us":{"p":["molt"],"v":[]}},{"n":"","ca":{"p":["moustache"],"v":[]},"uk":{"p":["moustache"],"v":[]},"us":{"p":["mustache"],"v":[]}},{"n":"","ca":{"p":["movable"],"v":[]},"uk":{"p":["moveable"],"v":["movable"]},"us":{"p":["movable"],"v":[]}},{"n":"","ca":{"p":["nameable"],"v":[]},"uk":{"p":["nameable"],"v":[]},"us":{"p":["namable"],"v":["nameable"]}},{"n":"","ca":{"p":["neighbour"],"v":["neighbor"]},"uk":{"p":["neighbour"],"v":[]},"us":{"p":["neighbor"],"v":[]}},{"n":"","ca":{"p":["neighbourhood"],"v":["neighborhood"]},"uk":{"p":["neighbourhood"],"v":[]},"us":{"p":["neighborhood"],"v":[]}},{"n":"adjective meaning a sum of money, nett is now almost obsolete","ca":{"p":["net"],"v":[]},"uk":{"p":["net"],"v":["nett"]},"us":{"p":["net"],"v":[]}},{"n":"","ca":{"p":["neutralize"],"v":[]},"uk":{"p":["neutralise"],"v":["neutralize"]},"us":{"p":["neutralize"],"v":[]}},{"n":"","ca":{"p":["nonplussed"],"v":[]},"uk":{"p":["nonplussed"],"v":[]},"us":{"p":["nonplused"],"v":["nonplussed"]}},{"n":"","ca":{"p":["ochre"],"v":[]},"uk":{"p":["ochre"],"v":[]},"us":{"p":["ocher"],"v":[]}},{"n":"but 'odorous' in all countries","ca":{"p":["odour"],"v":["odor"]},"uk":{"p":["odour"],"v":[]},"us":{"p":["odor"],"v":[]}},{"n":"offense often used in sports context in Canada; always offensive","ca":{"p":["offence"],"v":["offense"]},"uk":{"p":["offence"],"v":[]},"us":{"p":["offense"],"v":[]}},{"n":"","ca":{"p":["omelette"],"v":["omelet"]},"uk":{"p":["omelette"],"v":[]},"us":{"p":["omelet"],"v":["omelette"]}},{"n":"","ca":{"p":["optimization"],"v":[]},"uk":{"p":["optimisation"],"v":["optimization"]},"us":{"p":["optimization"],"v":[]}},{"n":"","ca":{"p":["optimize"],"v":[]},"uk":{"p":["optimise"],"v":["optimize"]},"us":{"p":["optimize"],"v":[]}},{"n":"","ca":{"p":["organization"],"v":[]},"uk":{"p":["organisation"],"v":["organization"]},"us":{"p":["organization"],"v":[]}},{"n":"","ca":{"p":["organize"],"v":[]},"uk":{"p":["organise"],"v":["organize"]},"us":{"p":["organize"],"v":[]}},{"n":"","ca":{"p":["oxidization"],"v":[]},"uk":{"p":["oxidisation"],"v":["oxidization"]},"us":{"p":["oxidization"],"v":[]}},{"n":"","ca":{"p":["oxidize"],"v":[]},"uk":{"p":["oxidise"],"v":["oxidize"]},"us":{"p":["oxidize"],"v":[]}},{"n":"","ca":{"p":["paean"],"v":[]},"uk":{"p":["paean"],"v":[]},"us":{"p":["paean"],"v":[]}},{"n":"","ca":{"p":["paleolithic"],"v":[]},"uk":{"p":["palaeolithic"],"v":[]},"us":{"p":["paleolithic"],"v":[]}},{"n":"","ca":{"p":["panelled"],"v":[]},"uk":{"p":["panelled"],"v":[]},"us":{"p":["paneled"],"v":[]}},{"n":"","ca":{"p":["panelling"],"v":[]},"uk":{"p":["panelling"],"v":[]},"us":{"p":["paneling"],"v":[]}},{"n":"","ca":{"p":["panellist"],"v":[]},"uk":{"p":["panellist"],"v":[]},"us":{"p":["panelist"],"v":[]}},{"n":"","ca":{"p":["paralleled"],"v":[]},"uk":{"p":["parallelled"],"v":["paralleled"]},"us":{"p":["paralleled"],"v":[]}},{"n":"","ca":{"p":["parallelling"],"v":[]},"uk":{"p":["parallelling"],"v":["paralleling"]},"us":{"p":["paralleling"],"v":[]}},{"n":"","ca":{"p":["paralyze"],"v":["paralyse"]},"uk":{"p":["paralyse"],"v":[]},"us":{"p":["paralyze"],"v":[]}},{"n":"","ca":{"p":["parlour"],"v":["parlor"]},"uk":{"p":["parlour"],"v":[]},"us":{"p":["parlor"],"v":[]}},{"n":"","ca":{"p":["pasteurized"],"v":[]},"uk":{"p":["pasteurised"],"v":["pasteurized"]},"us":{"p":["pasteurized"],"v":[]}},{"n":"","ca":{"p":["pedagogue"],"v":[]},"uk":{"p":["pedagogue"],"v":[]},"us":{"p":["pedagogue"],"v":["pedagog"]}},{"n":"","ca":{"p":["peddler"],"v":["pedlar"]},"uk":{"p":["pedlar","peddler"],"v":[]},"us":{"p":["peddler"],"v":[]}},{"n":"","ca":{"p":["pediatrics"],"v":[]},"uk":{"p":["paediatrics","pediatrics"],"v":[]},"us":{"p":["pediatrics"],"v":[]}},{"n":"","ca":{"p":["pedophile"],"v":[]},"uk":{"p":["paedophile","pedophile"],"v":[]},"us":{"p":["pedophile"],"v":[]}},{"n":"","ca":{"p":["personalize"],"v":[]},"uk":{"p":["personalise"],"v":["personalize"]},"us":{"p":["personalize"],"v":[]}},{"n":"","ca":{"p":["philosophize"],"v":[]},"uk":{"p":["philosophise"],"v":["philosophize"]},"us":{"p":["philosophize"],"v":[]}},{"n":"","ca":{"p":["phony"],"v":[]},"uk":{"p":["phoney"],"v":[]},"us":{"p":["phony"],"v":[]}},{"n":"","ca":{"p":["plagiarize"],"v":[]},"uk":{"p":["plagiarise"],"v":["plagiarize"]},"us":{"p":["plagiarize"],"v":[]}},{"n":"","ca":{"p":["pleaded"],"v":["pled"]},"uk":{"p":["pleaded"],"v":[]},"us":{"p":["pleaded"],"v":["pled"]}},{"n":"","ca":{"p":["plow"],"v":["plough"]},"uk":{"p":["plough"],"v":[]},"us":{"p":["plow"],"v":[]}},{"n":"","ca":{"p":["polarize"],"v":[]},"uk":{"p":["polarise"],"v":["polarize"]},"us":{"p":["polarize"],"v":[]}},{"n":"verb; noun is always practice","ca":{"p":["practise"],"v":["practice"]},"uk":{"p":["practise"],"v":[]},"us":{"p":["practice"],"v":[]}},{"n":"","ca":{"p":["pre-eminent"],"v":[]},"uk":{"p":["pre-eminent"],"v":[]},"us":{"p":["preeminent"],"v":[]}},{"n":"","ca":{"p":["pre-empt"],"v":[]},"uk":{"p":["pre-empt"],"v":[]},"us":{"p":["preempt"],"v":[]}},{"n":"","ca":{"p":["pre-exist"],"v":[]},"uk":{"p":["pre-exist"],"v":[]},"us":{"p":["preexist"],"v":[]}},{"n":"","ca":{"p":["pretense"],"v":["pretence"]},"uk":{"p":["pretence"],"v":[]},"us":{"p":["pretense"],"v":[]}},{"n":"","ca":{"p":["pre-war"],"v":[]},"uk":{"p":["pre-war"],"v":[]},"us":{"p":["prewar"],"v":[]}},{"n":"","ca":{"p":["prioritize"],"v":[]},"uk":{"p":["prioritise"],"v":["prioritize"]},"us":{"p":["prioritize"],"v":[]}},{"n":"","ca":{"p":["privatize"],"v":[]},"uk":{"p":["privatise"],"v":["privatize"]},"us":{"p":["privatize"],"v":[]}},{"n":"refers to TV or theatre; program always used for computers","ca":{"p":["program"],"v":["programme"]},"uk":{"p":["programme"],"v":[]},"us":{"p":["program"],"v":[]}},{"n":"","ca":{"p":["programmed"],"v":[]},"uk":{"p":["programmed"],"v":[]},"us":{"p":["programed"],"v":["programmed"]}},{"n":"","ca":{"p":["prologue"],"v":[]},"uk":{"p":["prologue"],"v":[]},"us":{"p":["prologue"],"v":["prolog"]}},{"n":"","ca":{"p":["propeller"],"v":[]},"uk":{"p":["propeller"],"v":[]},"us":{"p":["propellor"],"v":[]}},{"n":"","ca":{"p":["pulverize"],"v":[]},"uk":{"p":["pulverise"],"v":["pulverize"]},"us":{"p":["pulverize"],"v":[]}},{"n":"","ca":{"p":["pummelled"],"v":[]},"uk":{"p":["pummelled"],"v":[]},"us":{"p":["pummeled"],"v":[]}},{"n":"","ca":{"p":["pummelling"],"v":[]},"uk":{"p":["pummelling"],"v":[]},"us":{"p":["pummeling"],"v":[]}},{"n":"","ca":{"p":["pyjamas"],"v":["pajamas"]},"uk":{"p":["pyjamas"],"v":[]},"us":{"p":["pajamas"],"v":[]}},{"n":"","ca":{"p":["queueing"],"v":["queuing"]},"uk":{"p":["queueing"],"v":["queuing"]},"us":{"p":["queuing"],"v":[]}},{"n":"","ca":{"p":["raccoon"],"v":[]},"uk":{"p":["racoon"],"v":[]},"us":{"p":["raccoon"],"v":[]}},{"n":"but 'rancorous' in all countries","ca":{"p":["rancour"],"v":["rancor"]},"uk":{"p":["rancour"],"v":[]},"us":{"p":["rancor"],"v":[]}},{"n":"noun meaning sports equipment","ca":{"p":["racquet"],"v":["racket"]},"uk":{"p":["racquet"],"v":[]},"us":{"p":["racket"],"v":[]}},{"n":"","ca":{"p":["rateable"],"v":[]},"uk":{"p":["rateable"],"v":[]},"us":{"p":["ratable"],"v":["rateable"]}},{"n":"","ca":{"p":["realization"],"v":[]},"uk":{"p":["realisation"],"v":["realization"]},"us":{"p":["realization"],"v":[]}},{"n":"","ca":{"p":["realize"],"v":[]},"uk":{"p":["realise"],"v":["realize"]},"us":{"p":["realize"],"v":[]}},{"n":"","ca":{"p":["recognize"],"v":[]},"uk":{"p":["recognise"],"v":["recognize"]},"us":{"p":["recognize"],"v":[]}},{"n":"","ca":{"p":["reconnoitre"],"v":[]},"uk":{"p":["reconnoitre"],"v":[]},"us":{"p":["reconnoiter"],"v":[]}},{"n":"","ca":{"p":["re-educate"],"v":[]},"uk":{"p":["re-educate"],"v":[]},"us":{"p":["reeducate"],"v":[]}},{"n":"","ca":{"p":["re-elect"],"v":[]},"uk":{"p":["re-elect"],"v":[]},"us":{"p":["reelect"],"v":[]}},{"n":"","ca":{"p":["re-enter"],"v":[]},"uk":{"p":["re-enter"],"v":[]},"us":{"p":["reenter"],"v":[]}},{"n":"","ca":{"p":["re-entry"],"v":[]},"uk":{"p":["re-entry"],"v":[]},"us":{"p":["reentry"],"v":[]}},{"n":"","ca":{"p":["re-examine"],"v":[]},"uk":{"p":["re-examine"],"v":[]},"us":{"p":["reexamine"],"v":[]}},{"n":"","ca":{"p":["reflection"],"v":[]},"uk":{"p":["reflection"],"v":["reflexion"]},"us":{"p":["reflection"],"v":[]}},{"n":"","ca":{"p":["revelled"],"v":[]},"uk":{"p":["revelled"],"v":[]},"us":{"p":["reveled"],"v":[]}},{"n":"","ca":{"p":["revelling"],"v":[]},"uk":{"p":["revelling"],"v":[]},"us":{"p":["reveling"],"v":[]}},{"n":"but 'rigorous' in all countries","ca":{"p":["rigour"],"v":["rigor"]},"uk":{"p":["rigour"],"v":[]},"us":{"p":["rigor"],"v":[]}},{"n":"meaning 'planning a course'","ca":{"p":["routing"],"v":[]},"uk":{"p":["routeing"],"v":[]},"us":{"p":["routing"],"v":[]}},{"n":"","ca":{"p":["rumour"],"v":["rumor"]},"uk":{"p":["rumour"],"v":[]},"us":{"p":["rumor"],"v":[]}},{"n":"","ca":{"p":["sabre"],"v":[]},"uk":{"p":["sabre"],"v":[]},"us":{"p":["sabre"],"v":["saber"]}},{"n":"","ca":{"p":["saleable"],"v":[]},"uk":{"p":["saleable"],"v":[]},"us":{"p":["salable"],"v":["saleable"]}},{"n":"","ca":{"p":["sanitize"],"v":[]},"uk":{"p":["sanitise"],"v":["sanitize"]},"us":{"p":["sanitize"],"v":[]}},{"n":"","ca":{"p":["saviour"],"v":["savior"]},"uk":{"p":["saviour"],"v":[]},"us":{"p":["savior"],"v":["saviour"]}},{"n":"","ca":{"p":["savour"],"v":["savor"]},"uk":{"p":["savour"],"v":[]},"us":{"p":["savor"],"v":[]}},{"n":"","ca":{"p":["savoury"],"v":["savory"]},"uk":{"p":["savoury"],"v":[]},"us":{"p":["savory"],"v":[]}},{"n":"","ca":{"p":["sceptre"],"v":[]},"uk":{"p":["sceptre"],"v":[]},"us":{"p":["scepter"],"v":[]}},{"n":"","ca":{"p":["scrutinize"],"v":[]},"uk":{"p":["scrutinise"],"v":["scrutinize"]},"us":{"p":["scrutinize"],"v":[]}},{"n":"","ca":{"p":["sensationalize"],"v":[]},"uk":{"p":["sensationalise"],"v":["sensationalize"]},"us":{"p":["sensationalize"],"v":[]}},{"n":"","ca":{"p":["shrivelled"],"v":[]},"uk":{"p":["shrivelled"],"v":[]},"us":{"p":["shriveled"],"v":[]}},{"n":"","ca":{"p":["shrivelling"],"v":[]},"uk":{"p":["shrivelling"],"v":[]},"us":{"p":["shriveling"],"v":[]}},{"n":"","ca":{"p":["signalled"],"v":[]},"uk":{"p":["signalled"],"v":[]},"us":{"p":["signaled"],"v":[]}},{"n":"","ca":{"p":["signalling"],"v":[]},"uk":{"p":["signalling"],"v":[]},"us":{"p":["signaling"],"v":[]}},{"n":"","ca":{"p":["sizeable"],"v":["sizable"]},"uk":{"p":["sizeable"],"v":[]},"us":{"p":["sizable"],"v":[]}},{"n":"","ca":{"p":["skeptical"],"v":["sceptical"]},"uk":{"p":["sceptical"],"v":[]},"us":{"p":["skeptical"],"v":[]}},{"n":"","ca":{"p":["skilful"],"v":["skillful"]},"uk":{"p":["skilful"],"v":[]},"us":{"p":["skillful"],"v":["skilful"]}},{"n":"","ca":{"p":["smelled"],"v":[]},"uk":{"p":["smelt"],"v":["smelled"]},"us":{"p":["smelled"],"v":[]}},{"n":"","ca":{"p":["smoulder"],"v":["smolder"]},"uk":{"p":["smoulder"],"v":[]},"us":{"p":["smolder"],"v":[]}},{"n":"","ca":{"p":["sombre"],"v":["somber"]},"uk":{"p":["sombre"],"v":[]},"us":{"p":["somber"],"v":[]}},{"n":"","ca":{"p":["specialization"],"v":[]},"uk":{"p":["specialisation"],"v":["specialization"]},"us":{"p":["specialization"],"v":[]}},{"n":"","ca":{"p":["specialize"],"v":[]},"uk":{"p":["specialise"],"v":["specialize"]},"us":{"p":["specialize"],"v":[]}},{"n":"","ca":{"p":["specialty"],"v":["speciality"]},"uk":{"p":["speciality"],"v":[]},"us":{"p":["specialty"],"v":[]}},{"n":"","ca":{"p":["spectre"],"v":["specter"]},"uk":{"p":["spectre"],"v":[]},"us":{"p":["specter"],"v":[]}},{"n":"","ca":{"p":["spelled"],"v":[]},"uk":{"p":["spelt"],"v":["spelled"]},"us":{"p":["spelled"],"v":[]}},{"n":"spilt only really used as an adjective (e.g. spilt milk)","ca":{"p":["spilled"],"v":[]},"uk":{"p":["spilled"],"v":["spilt"]},"us":{"p":["spilled"],"v":[]}},{"n":"","ca":{"p":["spiralled"],"v":[]},"uk":{"p":["spiralled"],"v":[]},"us":{"p":["spiraled"],"v":[]}},{"n":"","ca":{"p":["spiralling"],"v":[]},"uk":{"p":["spiralling"],"v":[]},"us":{"p":["spiraling"],"v":[]}},{"n":"","ca":{"p":["splendour"],"v":["splendor"]},"uk":{"p":["splendour"],"v":[]},"us":{"p":["splendor"],"v":[]}},{"n":"","ca":{"p":["spoiled"],"v":[]},"uk":{"p":["spoiled"],"v":["spoilt"]},"us":{"p":["spoiled"],"v":[]}},{"n":"","ca":{"p":["stabilize"],"v":[]},"uk":{"p":["stabilise"],"v":["stabilize"]},"us":{"p":["stabilize"],"v":[]}},{"n":"","ca":{"p":["standardization"],"v":[]},"uk":{"p":["standardisation"],"v":["standardization"]},"us":{"p":["standardization"],"v":[]}},{"n":"","ca":{"p":["standardize"],"v":[]},"uk":{"p":["standardise"],"v":["standardize"]},"us":{"p":["standardize"],"v":[]}},{"n":"","ca":{"p":["sterilize"],"v":[]},"uk":{"p":["sterilise"],"v":["sterilize"]},"us":{"p":["sterilize"],"v":[]}},{"n":"when it refers to the floor of a building","ca":{"p":["storey"],"v":[]},"uk":{"p":["storey"],"v":[]},"us":{"p":["story"],"v":["storey"]}},{"n":"","ca":{"p":["stylized"],"v":[]},"uk":{"p":["stylised"],"v":["stylized"]},"us":{"p":["stylized"],"v":[]}},{"n":"","ca":{"p":["succour"],"v":["succor"]},"uk":{"p":["succour"],"v":[]},"us":{"p":["succor"],"v":[]}},{"n":"","ca":{"p":["sulphate"],"v":[]},"uk":{"p":["sulphate"],"v":[]},"us":{"p":["sulfate"],"v":[]}},{"n":"","ca":{"p":["sulphur"],"v":[]},"uk":{"p":["sulphur"],"v":[]},"us":{"p":["sulfur"],"v":[]}},{"n":"","ca":{"p":["sulphuric"],"v":[]},"uk":{"p":["sulphuric"],"v":[]},"us":{"p":["sulfuric"],"v":[]}},{"n":"","ca":{"p":["summarize"],"v":[]},"uk":{"p":["summarise"],"v":["summarize"]},"us":{"p":["summarize"],"v":[]}},{"n":"","ca":{"p":["symbolize"],"v":[]},"uk":{"p":["symbolise"],"v":["symbolize"]},"us":{"p":["symbolize"],"v":[]}},{"n":"","ca":{"p":["sympathize"],"v":[]},"uk":{"p":["sympathise"],"v":["sympathize"]},"us":{"p":["sympathize"],"v":[]}},{"n":"","ca":{"p":["synthesize"],"v":[]},"uk":{"p":["synthesise"],"v":["synthesize"]},"us":{"p":["synthesize"],"v":[]}},{"n":"","ca":{"p":["syrup"],"v":[]},"uk":{"p":["syrup"],"v":[]},"us":{"p":["syrup"],"v":["sirup"]}},{"n":"","ca":{"p":["terrorize"],"v":[]},"uk":{"p":["terrorise"],"v":["terrorize"]},"us":{"p":["terrorize"],"v":[]}},{"n":"","ca":{"p":["theatre"],"v":[]},"uk":{"p":["theatre"],"v":[]},"us":{"p":["theater"],"v":["theatre"]}},{"n":"","ca":{"p":["thralldom"],"v":[]},"uk":{"p":["thraldom"],"v":["thralldom"]},"us":{"p":["thralldom"],"v":[]}},{"n":"","ca":{"p":["tidbit"],"v":[]},"uk":{"p":["titbit"],"v":[]},"us":{"p":["tidbit"],"v":[]}},{"n":"","ca":{"p":["tire"],"v":[]},"uk":{"p":["tyre"],"v":[]},"us":{"p":["tire"],"v":[]}},{"n":"refers to 'metric tonne'; 'imperial ton' is always ton","ca":{"p":["tonne"],"v":[]},"uk":{"p":["tonne"],"v":[]},"us":{"p":["ton"],"v":[]}},{"n":"","ca":{"p":["totalled"],"v":[]},"uk":{"p":["totalled"],"v":[]},"us":{"p":["totaled"],"v":[]}},{"n":"","ca":{"p":["totalling"],"v":[]},"uk":{"p":["totalling"],"v":[]},"us":{"p":["totaling"],"v":[]}},{"n":"","ca":{"p":["toward"],"v":["towards"]},"uk":{"p":["towards"],"v":[]},"us":{"p":["toward"],"v":["towards"]}},{"n":"","ca":{"p":["tranquility"],"v":["tranquillity"]},"uk":{"p":["tranquillity"],"v":[]},"us":{"p":["tranquility"],"v":[]}},{"n":"","ca":{"p":["tranquilize"],"v":[]},"uk":{"p":["tranquillise"],"v":["tranquillize"]},"us":{"p":["tranquilize"],"v":[]}},{"n":"","ca":{"p":["travelled"],"v":[]},"uk":{"p":["travelled"],"v":[]},"us":{"p":["traveled"],"v":[]}},{"n":"","ca":{"p":["travelling"],"v":[]},"uk":{"p":["travelling"],"v":[]},"us":{"p":["traveling"],"v":[]}},{"n":"","ca":{"p":["traveller"],"v":[]},"uk":{"p":["traveller"],"v":[]},"us":{"p":["traveler"],"v":[]}},{"n":"","ca":{"p":["travelogue"],"v":[]},"uk":{"p":["travelogue"],"v":[]},"us":{"p":["travelog"],"v":["travelogue"]}},{"n":"","ca":{"p":["tumour"],"v":["tumor"]},"uk":{"p":["tumour"],"v":[]},"us":{"p":["tumor"],"v":[]}},{"n":"","ca":{"p":["tunnelled"],"v":[]},"uk":{"p":["tunnelled"],"v":[]},"us":{"p":["tunneled"],"v":[]}},{"n":"","ca":{"p":["tunnelling"],"v":[]},"uk":{"p":["tunnelling"],"v":[]},"us":{"p":["tunneling"],"v":[]}},{"n":"","ca":{"p":["understorey"],"v":[]},"uk":{"p":["understorey"],"v":[]},"us":{"p":["understory"],"v":[]}},{"n":"","ca":{"p":["unionize"],"v":[]},"uk":{"p":["unionise"],"v":["unionize"]},"us":{"p":["unionize"],"v":[]}},{"n":"","ca":{"p":["utilize"],"v":[]},"uk":{"p":["utilise"],"v":["utilize"]},"us":{"p":["utilize"],"v":[]}},{"n":"","ca":{"p":["valour"],"v":["valor"]},"uk":{"p":["valour"],"v":[]},"us":{"p":["valor"],"v":[]}},{"n":"","ca":{"p":["vapour"],"v":["vapor"]},"uk":{"p":["vapour"],"v":[]},"us":{"p":["vapor"],"v":[]}},{"n":"noun meaning 'clamp'; noun meaning 'wickedness' is always spelled vice","ca":{"p":["vice"],"v":[]},"uk":{"p":["vice"],"v":[]},"us":{"p":["vise"],"v":["vice"]}},{"n":"but 'vigorous' in all countries","ca":{"p":["vigour"],"v":["vigor"]},"uk":{"p":["vigour"],"v":[]},"us":{"p":["vigor"],"v":[]}},{"n":"","ca":{"p":["visualization"],"v":[]},"uk":{"p":["visualisation"],"v":["visualization"]},"us":{"p":["visualization"],"v":[]}},{"n":"","ca":{"p":["visualize"],"v":[]},"uk":{"p":["visualise"],"v":["visualize"]},"us":{"p":["visualize"],"v":[]}},{"n":"","ca":{"p":["yogurt"],"v":["yoghurt","yogourt"]},"uk":{"p":["yoghurt"],"v":["yogurt"]},"us":{"p":["yogurt"],"v":["yoghurt"]}}];
+
+  var JURS = ["ca", "uk", "us"];
+  var LABEL = { ca: "Canadian", uk: "British", us: "American" };
+  var HERE = { ca: "in Canada", uk: "in Britain", us: "in the US" };
+
+  /* ---------- Index ---------- */
+  var index = { ca: new Map(), uk: new Map(), us: new Map() };
+  function add(j, word, i, isVar) {
+    var k = word.toLowerCase();
+    if (!index[j].has(k)) index[j].set(k, []);
+    index[j].get(k).push({ i: i, isVar: isVar });
+  }
+  DATA.forEach(function (e, i) {
+    JURS.forEach(function (j) {
+      e[j].p.forEach(function (w) { add(j, w, i, false); });
+      e[j].v.forEach(function (w) { add(j, w, i, true); });
+    });
+  });
+
+  function norm(s) { return s.trim().toLowerCase().replace(/\s+/g, " "); }
+
+  function lookup(q, j) {
+    var hits = index[j].get(q) || [];
+    var seen = {}, out = [];
+    hits.slice().sort(function (a, b) { return a.isVar - b.isVar; }).forEach(function (h) {
+      if (!seen[h.i]) { seen[h.i] = 1; out.push(h); }
+    });
+    return out;
+  }
+
+  /* ---------- Pattern fallback ---------- */
+  var OUR = ["color","honor","labor","favor","flavor","neighbor","harbor","humor","rumor","behavior","odor","vapor","savor","rigor","vigor","valor","tumor","ardor","arbor","candor","clamor","fervor","parlor","rancor","splendor","succor","endeavor","demeanor","enamor","armor","savior"];
+  var OUR_SUF = "(?:s|ed|ing|er|ers|ite|ites|ful|less|able|ably|y|ly|hood|hoods|al|ally)?";
+  var OR_RE = new RegExp("^(.*?)(" + OUR.join("|") + ")(" + OUR_SUF.slice(3, -2) + ")?$");
+  var OUR_RE = new RegExp("^(.*?)(" + OUR.map(function (s) { return s.replace(/or$/, "our"); }).join("|") + ")(" + OUR_SUF.slice(3, -2) + ")?$");
+
+  var TRE = [["center","centre"],["theater","theatre"],["fiber","fibre"],["caliber","calibre"],["luster","lustre"],["somber","sombre"],["saber","sabre"],["scepter","sceptre"],["specter","spectre"],["meager","meagre"],["miter","mitre"],["ocher","ochre"],["louver","louvre"],["goiter","goitre"],["maneuver","manoeuvre"],["reconnoiter","reconnoitre"],["liter","litre"],["meter","metre"]];
+  var SI = "(?:kilo|centi|milli|micro|nano|deci|deca|hecto|pico)";
+  function treConvert(w, from, to) {
+    for (var n = 0; n < TRE.length; n++) {
+      var a = TRE[n][from], b = TRE[n][to];
+      var pre = "";
+      if (a === "center" || a === "centre") pre = "(?:epi)?";
+      else if (a === "theater" || a === "theatre") pre = "(?:amphi)?";
+      else if (a === "liter" || a === "litre" || a === "meter" || a === "metre") pre = SI + (a === "liter" || a === "litre" ? "?" : "");
+      else if (a === "fiber" || a === "fibre") pre = "(?:micro|nano)?";
+      var re = new RegExp("^(" + pre + ")" + a + "(s|glass)?$");
+      var m = w.match(re);
+      if (m) return w.replace(re, function (_, p, s) { return p + b + (s || ""); });
+    }
+    return w;
+  }
+
+  var LL = ["ravel","label","model","level","cancel","signal","total","fuel","dial","duel","equal","marvel","tunnel","funnel","channel","counsel","revel","rival","shovel","shrivel","swivel","snorkel","pencil","quarrel","panel","pedal","enamel","libel","parcel","medal","initial","imperil","bevel","grovel","kennel","jewel"];
+  var LL_SUF = "(ed|ing|er|ers|ist|ists|ous|or|ors)";
+  var LL_SINGLE = new RegExp("^(.*?)(" + LL.join("|") + ")" + LL_SUF + "$");
+  var LL_DOUBLE = new RegExp("^(.*?)(" + LL.map(function (s) { return s + "l"; }).join("|") + ")" + LL_SUF + "$");
+
+  var NO_ISE = ["advertise","advise","arise","chastise","circumcise","comprise","compromise","demise","devise","disguise","enterprise","exercise","expertise","franchise","improvise","incise","merchandise","premise","promise","revise","supervise","surmise","surprise","televise","treatise","despise","excise","rise","raise","praise","noise","poise","wise","bruise","cruise","paradise","precise","concise","anise","valise","mortise","tortoise","porpoise","turquoise","apprise","reprise","appraise","reappraise","otherwise","likewise","clockwise","disenfranchise","sunrise"];
+  var NO_ISE_RE = new RegExp("^(?:" + NO_ISE.map(function (b) { return b.slice(0, -1); }).join("|") + ")(?:e|es|ed|ing|able|ably|er|ers|ement|ements|ation|ations|en)?$");
+  var NO_IZE_RE = /^(?:(?:over|under|down|up|re|out|mis|super|sub)?siz(?:e|es|ed|ing)|capsiz\w*|prize\w*|seiz\w*|maiz\w*|assiz\w*)$/;
+  var YZ = "(?:analy|paraly|cataly|dialy|electroly|hydroly|pyroly|breathaly|psychoanaly)";
+
+  function rule(set, name) { set[name] = 1; }
+
+  function toUS(w, j, rules) {
+    var m, before;
+    if (j === "us") return w;
+    if (j === "uk" && !NO_ISE_RE.test(w)) {
+      before = w;
+      w = w.replace(/^(.*?)is(e|es|ed|ing|er|ers|ation|ations|able)$/, "$1iz$2");
+      if (w !== before) rule(rules, "-ise \u2192 -ize");
+    }
+    if (j === "uk") {
+      before = w;
+      w = w.replace(new RegExp("^(.*" + YZ + ")s(e|es|ed|ing|er|ers|able)$"), "$1z$2");
+      if (w !== before) rule(rules, "-yse \u2192 -yze");
+    }
+    m = w.match(OUR_RE);
+    if (m) { w = w.replace(OUR_RE, function (_, p, s, suf) { return p + s.replace(/our$/, "or") + (suf || ""); }); rule(rules, "-our \u2192 -or"); }
+    before = w; w = treConvert(w, 1, 0);
+    if (w !== before) rule(rules, "-re \u2192 -er");
+    m = w.match(LL_DOUBLE);
+    if (m) { w = w.replace(LL_DOUBLE, function (_, p, s, suf) { return p + s.slice(0, -1) + suf; }); rule(rules, "doubled L \u2192 single L"); }
+    before = w;
+    w = w.replace(/aemia$/, "emia").replace(/rrhoea$/, "rrhea").replace(/^haem/, "hem").replace(/anaesthe/g, "anesthe")
+         .replace(/gynaecolog/g, "gynecolog").replace(/paediatr/g, "pediatr").replace(/paedophil/g, "pedophil")
+         .replace(/orthopaed/g, "orthoped").replace(/oesophag/g, "esophag").replace(/^oestrogen/, "estrogen")
+         .replace(/^oedema/, "edema").replace(/^foet(us|al|id)/, "fet$1").replace(/^faec(es|al)/, "fec$1")
+         .replace(/encyclopaedia/g, "encyclopedia").replace(/caesarean/g, "cesarean");
+    if (w !== before) rule(rules, "ae/oe \u2192 e");
+    return w;
+  }
+
+  function fromUS(w, t, rules) {
+    var m, before;
+    if (t === "us") return w;
+    if (t === "uk" && !NO_IZE_RE.test(w)) {
+      before = w;
+      w = w.replace(/^(.*?)iz(e|es|ed|ing|er|ers|ation|ations|able)$/, "$1is$2");
+      if (w !== before) rule(rules, "-ize \u2192 -ise");
+    }
+    if (t === "uk") {
+      before = w;
+      w = w.replace(new RegExp("^(.*" + YZ + ")z(e|es|ed|ing|er|ers|able)$"), "$1s$2");
+      if (w !== before) rule(rules, "-yze \u2192 -yse");
+    }
+    m = w.match(OR_RE);
+    if (m) { w = w.replace(OR_RE, function (_, p, s, suf) { return p + s.replace(/or$/, "our") + (suf || ""); }); rule(rules, "-or \u2192 -our"); }
+    before = w; w = treConvert(w, 0, 1);
+    if (w !== before) rule(rules, "-er \u2192 -re");
+    m = w.match(LL_SINGLE);
+    if (m) { w = w.replace(LL_SINGLE, function (_, p, s, suf) { return p + s + "l" + suf; }); rule(rules, "single L \u2192 doubled L"); }
+    if (t === "uk") {
+      before = w;
+      w = w.replace(/([a-z]+)emia$/, "$1aemia").replace(/rrhea$/, "rrhoea").replace(/^hem(o|at|angi)/, "haem$1")
+           .replace(/anesthe/g, "anaesthe").replace(/gynecolog/g, "gynaecolog").replace(/pediatr/g, "paediatr")
+           .replace(/pedophil/g, "paedophil").replace(/orthoped/g, "orthopaed").replace(/esophag/g, "oesophag")
+           .replace(/^estrogen/, "oestrogen").replace(/^edema/, "oedema").replace(/^fet(us|al|id)/, "foet$1")
+           .replace(/^fec(es|al)/, "faec$1").replace(/encyclopedia/g, "encyclopaedia").replace(/cesarean/g, "caesarean");
+      if (w !== before) rule(rules, "e \u2192 ae/oe");
+    }
+    return w;
+  }
+
+  function guess(q, j) {
+    var toRules = {}, fromRules = {}, out = {}, us = toUS(q, j, toRules);
+    JURS.forEach(function (t) { out[t] = (t === j) ? q : fromUS(us, t, fromRules); });
+    /* Report the pattern that was actually detected, not the round trip. */
+    var shown = (j !== "us" && Object.keys(toRules).length) ? toRules : fromRules;
+    return { words: out, rules: Object.keys(shown) };
+  }
+
+  /* ---------- UI ---------- */
+  var inputs = {}, fields = {}, alsos = {};
+  JURS.forEach(function (j) {
+    inputs[j] = document.getElementById("in-" + j);
+    fields[j] = inputs[j].parentNode;
+    alsos[j] = document.getElementById("also-" + j);
+  });
+  var statusEl = document.getElementById("status");
+  var timer = null;
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function resetStates() {
+    JURS.forEach(function (j) { fields[j].className = "field"; alsos[j].textContent = ""; });
+  }
+  function clearOutputs(active) {
+    JURS.forEach(function (j) { if (j !== active) inputs[j].value = ""; });
+    resetStates();
+    statusEl.innerHTML = "";
+  }
+  function same(a, b) { return a.join("|") === b.join("|"); }
+
+  function show(active, matches, q) {
+    var h = matches[0], e = DATA[h.i], notes = [];
+    resetStates();
+    fields[active].classList.add("is-input");
+    JURS.forEach(function (t) {
+      if (t === active) return;
+      var main = e[t].p.length ? e[t].p : e[t].v;
+      inputs[t].value = main.join(" / ");
+      fields[t].classList.add("is-output");
+      if (t !== "ca" && e[t].p.length && e[t].v.length) {
+        alsos[t].textContent = "Also used: " + e[t].v.join(", ");
+      }
+    });
+    var html = "";
+    if (h.isVar) {
+      var usual = (e[active].p.length ? e[active].p : e[active].v).join(" / ");
+      html += '<p class="hint">\u201c' + esc(q) + '\u201d is a less common spelling ' + HERE[active] + '. The usual one is <b>' + esc(usual) + '</b>.</p>';
+    }
+    if (same(e.ca.p, e.uk.p) && same(e.uk.p, e.us.p)) {
+      html += '<p>Same in all three.</p>';
+    }
+    if (e.n) html += '<p class="note"><b>Note:</b> ' + esc(e.n) + '</p>';
+    if (matches.length > 1) {
+      var others = matches.slice(1).map(function (m) {
+        var x = DATA[m.i];
+        return JURS.map(function (t) { return (x[t].p.length ? x[t].p : x[t].v).join(" / "); }).join(" \u00b7 ");
+      });
+      html += '<p class="hint">This spelling also appears in another entry (Canadian \u00b7 British \u00b7 American): ' + esc(others.join("; ")) + '.</p>';
+    }
+    statusEl.innerHTML = html;
+  }
+
+  function showGuess(active, q) {
+    var g = guess(q, active);
+    resetStates();
+    fields[active].classList.add("is-input");
+    JURS.forEach(function (t) {
+      if (t === active) return;
+      inputs[t].value = g.words[t];
+      fields[t].classList.add("is-guess");
+    });
+    if (!g.rules.length) {
+      statusEl.innerHTML = '<p class="guess">\u201c' + esc(q) + '\u201d isn\u2019t on the list, and none of the usual patterns apply, so it\u2019s probably spelled the same in all three. That\u2019s an inference, not a confirmed entry.</p>';
+    } else {
+      statusEl.innerHTML = '<p class="guess">Not on the list, so these are <b>pattern-based guesses</b> (' + esc(g.rules.join("; ")) + '). Check anything important.</p>';
+    }
+  }
+
+  function onInput(active) {
+    clearTimeout(timer);
+    var q = norm(inputs[active].value);
+    if (!q) { clearOutputs(active); return; }
+    var m = lookup(q, active);
+    if (m.length) { show(active, m, q); return; }
+    JURS.forEach(function (j) { if (j !== active) inputs[j].value = ""; });
+    resetStates();
+    fields[active].classList.add("is-input");
+    statusEl.innerHTML = "";
+    timer = setTimeout(function () { showGuess(active, q); }, 350);
+  }
+
+  JURS.forEach(function (j) {
+    inputs[j].addEventListener("input", function () { onInput(j); });
+  });
+  document.getElementById("clear").addEventListener("click", function () {
+    clearTimeout(timer);
+    JURS.forEach(function (j) { inputs[j].value = ""; });
+    resetStates();
+    statusEl.innerHTML = "";
+    inputs.ca.focus();
+  });
+
+  /* datalists: primary spellings only */
+  JURS.forEach(function (j) {
+    var seen = {}, frag = document.createDocumentFragment();
+    DATA.forEach(function (e) {
+      e[j].p.forEach(function (w) {
+        if (seen[w]) return; seen[w] = 1;
+        var o = document.createElement("option"); o.value = w; frag.appendChild(o);
+      });
+    });
+    document.getElementById("dl-" + j).appendChild(frag);
+  });
+  document.getElementById("count").textContent = DATA.length;
+
+  /* ---------- Common variances table ---------- */
+  var COMMON = [
+    ["-our / -or", "colour", "colour", "color", ["colour", "honour", "neighbour", "favourite", "behaviour"], ""],
+    ["-ize / -ise", "organize", "organise", "organize", ["organize", "recognize", "realize", "apologize", "summarize"], "UK -ize is also seen"],
+    ["-yze / -yse", "analyze", "analyse", "analyze", ["analyze", "paralyze", "catalyze"], ""],
+    ["-re / -er", "centre", "centre", "center", ["centre", "theatre", "litre", "metre", "fibre"], ""],
+    ["-ce / -se", "defence", "defence", "defense", ["defence", "offence", "licence", "practise"], "Some are noun vs verb"],
+    ["Doubled L", "travelled", "travelled", "traveled", ["travelled", "cancelled", "labelled", "modelled", "fuelled"], "Before -ed, -ing, -er"],
+    ["-ogue / -og", "catalogue", "catalogue", "catalog", ["catalogue", "dialogue", "analogue", "epilogue"], "US often keeps -ue too"],
+    ["ae / oe vs e", "pediatrics", "paediatrics", "pediatrics", ["anaesthesia", "hemoglobin", "diarrhea", "fetus", "esophagus"], "Canada mostly follows the US here"],
+    ["One-offs", "cheque", "cheque", "check", ["cheque", "tire", "grey", "aluminum", "jewellery", "mould", "program", "sulphur"], "No pattern, just learn them"]
+  ];
+  var body = document.getElementById("common-body");
+  COMMON.forEach(function (r) {
+    var tr = document.createElement("tr");
+    var pat = document.createElement("td"); pat.className = "pat"; pat.textContent = r[0];
+    if (r[5]) { var c = document.createElement("span"); c.className = "cmt"; c.textContent = r[5]; pat.appendChild(c); }
+    tr.appendChild(pat);
+    [r[1], r[2], r[3]].forEach(function (w) { var td = document.createElement("td"); td.textContent = w; tr.appendChild(td); });
+    var tdc = document.createElement("td"), wrap = document.createElement("div"); wrap.className = "chips";
+    r[4].forEach(function (w) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = w;
+      b.addEventListener("click", function () {
+        inputs.ca.value = w; onInput("ca");
+        document.querySelector(".tool").scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      wrap.appendChild(b);
+    });
+    tdc.appendChild(wrap); tr.appendChild(tdc); body.appendChild(tr);
+  });
+})();
+</script>
+</body>
+</html>
